@@ -22,6 +22,7 @@ filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 100
+extend-exclude = ["forklift"]
 
 [tool.ruff.lint]
 select = ["ANN", "ARG", "B", "C90", "D1", "E", "F", "I", "PTH", "RUF", "SIM", "UP"]
@@ -43,3 +44,6 @@ cache-keys = [
     { file = "crates/**/*.rs" },
     { file = "crates/**/Cargo.toml" },
 ]
+
+[tool.ty.src]
+exclude = ["forklift/"]
