@@ -137,7 +137,7 @@ the documentation says so.
 
 ## Crates
 
-Each may use those named beside it and nothing else of ours. A test checks this. "F" stands for
+Each may use those named beside it, what these use, and nothing else of ours. A test checks this. "F" stands for
 crates of Forklift, which have a section of their own below.
 
 | Crate | What | Uses | Stage |
@@ -265,9 +265,9 @@ function = ir.Function(module, ir.FunctionType(i32, [i32, i32]), name="add")
 builder = ir.IRBuilder(function.append_basic_block("entry"))
 builder.ret(builder.add(*function.args))
 
-module.call("add", 2, 3)                # 5
-function.dominators().dominates(a, b)   # also loops(), known_bits(value), alias(a, b)
-function.instructions(opcode="load")    # a bulk call: one list, no loop in Python
+module.call("add", 2, 3)  # 5
+function.dominators().dominates(a, b)  # also loops(), known_bits(value), alias(a, b)
+function.instructions(opcode="load")  # a bulk call: one list, no loop in Python
 ```
 
 - **Handles.** An object says which module, and which id. It is made when Python first touches the
@@ -290,8 +290,10 @@ function.instructions(opcode="load")    # a bulk call: one list, no loop in Pyth
 
   ```python
   match inst:
-      case ir.Load(pointer=ir.Alloca() as slot): ...
-      case ir.Call(callee=ir.Function(name="free")): ...
+      case ir.Load(pointer=ir.Alloca() as slot):
+          ...
+      case ir.Call(callee=ir.Function(name="free")):
+          ...
   ```
 - **Errors** are also Python's own: a wrong type is a `TypeError`, a missing name a `KeyError`, an
   error in a file a `SyntaxError` with its line. All of them are an `ingot.Error` too.
@@ -309,8 +311,8 @@ fixed versions, so the same code always gets the same score, and each lost point
 | functions | 20 | every function has at most 48 lines, three levels of nesting and a cognitive complexity of 15 |
 | files | 10 | no file has more than 500 lines. Generated tables don't count |
 | repetition | 10 | at most 1% of lines are there twice, in Ingot or in Ingot and Forklift. Copied files count too |
-| structure | 15 | no modules that need each other; crates use only what the table below allows; no table of passes or intrinsics written by hand |
-| API | 15 | every public item is explained and has an example that runs |
+| structure | 15 | no modules that need each other; crates use only what the table above allows; no table of passes or intrinsics written by hand |
+| API | 15 | every public item is explained, and every public type in Rust and every function in Python has an example that runs |
 | tests | 10 | at least 90% of lines run |
 | extending | 20 | the seven tasks below are done within their files |
 

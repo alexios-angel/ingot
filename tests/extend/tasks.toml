@@ -1,0 +1,60 @@
+# Things that somebody may want to add to Ingot. Each was given to somebody who had only the
+# repository and the text here, and the patch is what they have written. tests/score.py applies it
+# to a copy, runs its test and counts the files that it changes, without tests, documents and
+# generated files.
+
+[[task]]
+name = "a rewrite rule"
+files = 1
+patch = "rule.patch"
+test = ""
+text = """
+"""
+
+[[task]]
+name = "a fold for an intrinsic"
+files = 1
+patch = "fold.patch"
+test = ""
+text = """
+"""
+
+[[task]]
+name = "a pass"
+files = 2
+patch = "pass.patch"
+test = ""
+text = """
+"""
+
+[[task]]
+name = "an analysis"
+files = 2
+patch = "analysis.patch"
+test = ""
+text = """
+"""
+
+[[task]]
+name = "an instruction, declared, read, printed, verified and run"
+files = 6
+patch = "instruction.patch"
+test = ""
+text = """
+"""
+
+[[task]]
+name = "a pass and an analysis in a Rust crate of one's own"
+files = 0
+patch = "own-crate.patch"
+test = ""
+text = """
+"""
+
+[[task]]
+name = "a pass and an analysis in a Python file of one's own"
+files = 0
+patch = "own-python.patch"
+test = ""
+text = """
+"""

@@ -5,3 +5,8 @@ Ingot is licensed under the Apache License v2.0 with LLVM Exceptions (see LICENS
 
 It follows the LLVM Project, release 23.1.4, which is under the same licence. A file that was ported
 from LLVM, or from another project, names the file and release it came from in its first lines.
+
+Files that come from Ferrule, commit a96bf15 (https://github.com/alexios-angel/ferrule), which is
+under the same licence. They were changed to fit Ingot:
+
+  tests/score.py, tests/repository.py, tests/python/examples.py
