@@ -1,0 +1,855 @@
+# LLVM's instructions: what each takes and gives, and what else is known about it. ingot-tables makes
+# the types in Rust and Python and their documentation from this. The format is that of Forklift's
+# dialects, and what stands here follows llvm/lib/AsmParser/LLParser.cpp and docs/LangRef.md in LLVM
+# 23.1.4.
+#
+# The first line of a summary says what the instruction does. The others are the lines of a function
+# that has it, for the example in the documentation. The function gets `i32 %a, i32 %b, float %x,
+# float %y, ptr %p, <4 x i32> %v`.
+name = "ir"
+
+[type_constraint]
+Any = { summary = "anything", is = "any" }
+IntLike = { summary = "an integer or a vector of them", is = "signless | element(signless)" }
+FloatLike = { summary = "a floating-point number or a vector of them", is = "float | element(float)" }
+Bool = { summary = "a yes or no", is = "signless(1)" }
+BoolLike = { summary = "a yes or no, or a vector of them", is = "signless(1) | element(signless(1))" }
+Pointer = { summary = "a pointer", is = "is(llvm.ptr)" }
+PointerLike = { summary = "a pointer or a vector of them", is = "is(llvm.ptr) | element(is(llvm.ptr))" }
+Vector = { summary = "a vector", is = "any" }
+Aggregate = { summary = "a struct or an array", is = "any" }
+Token = { summary = "a token, which can't be stored or chosen", is = "any" }
+Clause = { summary = "a constant: what is caught, or an array of what isn't", is = "any" }
+
+[attr_constraint]
+Flag = { summary = "whether it is there", is = "unit" }
+Align = { summary = "a power of two in bytes", is = "integer" }
+SyncScope = { summary = "the threads that it is atomic for", is = "integer" }
+Type = { summary = "a type", is = "type_attr" }
+Indices = { summary = "a list of numbers", is = "any" }
+CallInfo = { summary = "the type of the function, the calling convention, attributes and bundles", is = "any" }
+
+[enum.IntPredicate]
+summary = "How two integers are compared"
+cpp = "CmpInst::Predicate"
+width = 8
+cases = { eq = 32, ne = 33, ugt = 34, uge = 35, ult = 36, ule = 37, sgt = 38, sge = 39, slt = 40, sle = 41 }
+
+[enum.FloatPredicate]
+summary = "How two floating-point numbers are compared"
+cpp = "CmpInst::Predicate"
+width = 8
+cases = { "false" = 0, oeq = 1, ogt = 2, oge = 3, olt = 4, ole = 5, one = 6, ord = 7, uno = 8, ueq = 9, ugt = 10, uge = 11, ult = 12, ule = 13, une = 14, "true" = 15 }
+
+[enum.Ordering]
+summary = "How strongly an atomic operation orders the memory around it"
+cpp = "AtomicOrdering"
+width = 8
+cases = { not_atomic = 0, unordered = 1, monotonic = 2, acquire = 4, release = 5, acq_rel = 6, seq_cst = 7 }
+
+[enum.RmwOp]
+summary = "What is done to the value in memory"
+cpp = "AtomicRMWInst::BinOp"
+width = 8
+cases = { xchg = 0, add = 1, sub = 2, and = 3, nand = 4, or = 5, xor = 6, max = 7, min = 8, umax = 9, umin = 10, fadd = 11, fsub = 12, fmax = 13, fmin = 14, fmaximum = 15, fminimum = 16, fmaximumnum = 17, fminimumnum = 18, uinc_wrap = 19, udec_wrap = 20, usub_cond = 21, usub_sat = 22 }
+
+[enum.TailKind]
+summary = "Whether the stack of the caller can be used again"
+cpp = "CallInst::TailCallKind"
+width = 8
+cases = { none = 0, tail = 1, musttail = 2, notail = 3 }
+
+[enum.Overflow]
+summary = "What is known not to overflow. If it does, the result is poison"
+cpp = "OverflowingBinaryOperator"
+width = 8
+cases = { nuw = 1, nsw = 2 }
+separator = " "
+
+[enum.FastMath]
+summary = "What may be assumed about floating-point numbers"
+cpp = "FastMathFlags"
+width = 8
+cases = { reassoc = 1, nnan = 2, ninf = 4, nsz = 8, arcp = 16, contract = 32, afn = 64 }
+separator = " "
+
+[enum.GepFlags]
+summary = "What is known about the sums that make an address"
+cpp = "GEPNoWrapFlags"
+width = 8
+cases = { inbounds = 1, nusw = 2, nuw = 4 }
+separator = " "
+
+[op.fneg]
+class = "FNeg"
+summary = """
+Turns the sign around
+%r = fneg float %x
+ret void"""
+operands = { value = "FloatLike" }
+attributes = { fast = "FastMath" }
+results = { result = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultType"]
+
+[op.add]
+class = "Add"
+summary = """
+The sum of two integers
+%r = add i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+attributes = { overflow = "Overflow" }
+results = { result = "IntLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType"]
+
+[op.sub]
+class = "Sub"
+summary = """
+The difference of two integers
+%r = sub i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+attributes = { overflow = "Overflow" }
+results = { result = "IntLike" }
+traits = ["Pure", "SameOperandsAndResultType"]
+
+[op.mul]
+class = "Mul"
+summary = """
+The product of two integers
+%r = mul i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+attributes = { overflow = "Overflow" }
+results = { result = "IntLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType"]
+
+[op.udiv]
+class = "UDiv"
+summary = """
+The quotient of two integers without sign. Dividing by 0 is undefined behaviour
+%r = udiv i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+attributes = { exact = "Flag?" }
+results = { result = "IntLike" }
+traits = ["NoMemoryEffect", "SameOperandsAndResultType"]
+
+[op.sdiv]
+class = "SDiv"
+summary = """
+The quotient of two integers with sign, rounded towards 0. Dividing by 0 is undefined behaviour
+%r = sdiv i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+attributes = { exact = "Flag?" }
+results = { result = "IntLike" }
+traits = ["NoMemoryEffect", "SameOperandsAndResultType"]
+
+[op.urem]
+class = "URem"
+summary = """
+What is left when an integer without sign is divided
+%r = urem i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+results = { result = "IntLike" }
+traits = ["NoMemoryEffect", "SameOperandsAndResultType"]
+
+[op.srem]
+class = "SRem"
+summary = """
+What is left when an integer with sign is divided. It has the sign of the first one
+%r = srem i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+results = { result = "IntLike" }
+traits = ["NoMemoryEffect", "SameOperandsAndResultType"]
+
+[op.shl]
+class = "Shl"
+summary = """
+Moves the bits up. By as many as there are bits, or more, gives poison
+%r = shl i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+attributes = { overflow = "Overflow" }
+results = { result = "IntLike" }
+traits = ["Pure", "SameOperandsAndResultType"]
+
+[op.lshr]
+class = "LShr"
+summary = """
+Moves the bits down and fills up with 0
+%r = lshr i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+attributes = { exact = "Flag?" }
+results = { result = "IntLike" }
+traits = ["Pure", "SameOperandsAndResultType"]
+
+[op.ashr]
+class = "AShr"
+summary = """
+Moves the bits down and fills up with the sign
+%r = ashr i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+attributes = { exact = "Flag?" }
+results = { result = "IntLike" }
+traits = ["Pure", "SameOperandsAndResultType"]
+
+[op.and]
+class = "And"
+summary = """
+The bits that are set in both
+%r = and i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+results = { result = "IntLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType"]
+
+[op.or]
+class = "Or"
+summary = """
+The bits that are set in one of them, or in both
+%r = or i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+attributes = { disjoint = "Flag?" }
+results = { result = "IntLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType"]
+
+[op.xor]
+class = "Xor"
+summary = """
+The bits that are set in just one of them
+%r = xor i32 %a, %b
+ret void"""
+operands = { lhs = "IntLike", rhs = "IntLike" }
+results = { result = "IntLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType"]
+
+[op.fadd]
+class = "FAdd"
+summary = """
+The sum of two floating-point numbers
+%r = fadd float %x, %y
+ret void"""
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fast = "FastMath" }
+results = { result = "FloatLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType"]
+
+[op.fsub]
+class = "FSub"
+summary = """
+The difference of two floating-point numbers
+%r = fsub float %x, %y
+ret void"""
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fast = "FastMath" }
+results = { result = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultType"]
+
+[op.fmul]
+class = "FMul"
+summary = """
+The product of two floating-point numbers
+%r = fmul float %x, %y
+ret void"""
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fast = "FastMath" }
+results = { result = "FloatLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType"]
+
+[op.fdiv]
+class = "FDiv"
+summary = """
+The quotient of two floating-point numbers
+%r = fdiv float %x, %y
+ret void"""
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fast = "FastMath" }
+results = { result = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultType"]
+
+[op.frem]
+class = "FRem"
+summary = """
+What is left when a floating-point number is divided, as `fmod` in C
+%r = frem float %x, %y
+ret void"""
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fast = "FastMath" }
+results = { result = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultType"]
+
+[op.trunc]
+class = "Trunc"
+summary = """
+Leaves out the upper bits
+%r = trunc i32 %a to i8
+ret void"""
+operands = { value = "IntLike" }
+attributes = { overflow = "Overflow" }
+results = { result = "IntLike" }
+traits = ["Pure"]
+
+[op.zext]
+class = "ZExt"
+summary = """
+Adds upper bits that are 0
+%r = zext i32 %a to i64
+ret void"""
+operands = { value = "IntLike" }
+attributes = { nneg = "Flag?" }
+results = { result = "IntLike" }
+traits = ["Pure"]
+
+[op.sext]
+class = "SExt"
+summary = """
+Adds upper bits that are the same as the sign
+%r = sext i32 %a to i64
+ret void"""
+operands = { value = "IntLike" }
+results = { result = "IntLike" }
+traits = ["Pure"]
+
+[op.fptrunc]
+class = "FPTrunc"
+summary = """
+Rounds to a smaller floating-point type
+%r = fptrunc float %x to half
+ret void"""
+operands = { value = "FloatLike" }
+attributes = { fast = "FastMath" }
+results = { result = "FloatLike" }
+traits = ["Pure"]
+
+[op.fpext]
+class = "FPExt"
+summary = """
+The same number in a larger floating-point type
+%r = fpext float %x to double
+ret void"""
+operands = { value = "FloatLike" }
+attributes = { fast = "FastMath" }
+results = { result = "FloatLike" }
+traits = ["Pure"]
+
+[op.fptoui]
+class = "FPToUI"
+summary = """
+Rounds towards 0, to an integer without sign
+%r = fptoui float %x to i32
+ret void"""
+operands = { value = "FloatLike" }
+results = { result = "IntLike" }
+traits = ["Pure"]
+
+[op.fptosi]
+class = "FPToSI"
+summary = """
+Rounds towards 0, to an integer with sign
+%r = fptosi float %x to i32
+ret void"""
+operands = { value = "FloatLike" }
+results = { result = "IntLike" }
+traits = ["Pure"]
+
+[op.uitofp]
+class = "UIToFP"
+summary = """
+An integer without sign as a floating-point number
+%r = uitofp i32 %a to float
+ret void"""
+operands = { value = "IntLike" }
+attributes = { nneg = "Flag?", fast = "FastMath" }
+results = { result = "FloatLike" }
+traits = ["Pure"]
+
+[op.sitofp]
+class = "SIToFP"
+summary = """
+An integer with sign as a floating-point number
+%r = sitofp i32 %a to float
+ret void"""
+operands = { value = "IntLike" }
+attributes = { fast = "FastMath" }
+results = { result = "FloatLike" }
+traits = ["Pure"]
+
+[op.ptrtoint]
+class = "PtrToInt"
+summary = """
+The address and what belongs to it as an integer
+%r = ptrtoint ptr %p to i64
+ret void"""
+operands = { value = "PointerLike" }
+results = { result = "IntLike" }
+traits = ["Pure"]
+
+[op.ptrtoaddr]
+class = "PtrToAddr"
+summary = """
+Only the address as an integer
+%r = ptrtoaddr ptr %p to i64
+ret void"""
+operands = { value = "PointerLike" }
+results = { result = "IntLike" }
+traits = ["Pure"]
+
+[op.inttoptr]
+class = "IntToPtr"
+summary = """
+An integer as a pointer
+%r = inttoptr i32 %a to ptr
+ret void"""
+operands = { value = "IntLike" }
+results = { result = "PointerLike" }
+traits = ["Pure"]
+
+[op.bitcast]
+class = "BitCast"
+summary = """
+The same bits as another type
+%r = bitcast i32 %a to float
+ret void"""
+operands = { value = "Any" }
+results = { result = "Any" }
+traits = ["Pure"]
+
+[op.addrspacecast]
+class = "AddrSpaceCast"
+summary = """
+A pointer into another address space
+%r = addrspacecast ptr %p to ptr addrspace(1)
+ret void"""
+operands = { value = "PointerLike" }
+results = { result = "PointerLike" }
+traits = ["Pure"]
+
+[op.icmp]
+class = "ICmp"
+summary = """
+Compares two integers or pointers
+%r = icmp slt i32 %a, %b
+ret void"""
+operands = { lhs = "Any", rhs = "Any" }
+attributes = { predicate = "IntPredicate", samesign = "Flag?" }
+results = { result = "BoolLike" }
+traits = ["Pure", "SameTypeOperands"]
+
+[op.fcmp]
+class = "FCmp"
+summary = """
+Compares two floating-point numbers
+%r = fcmp olt float %x, %y
+ret void"""
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { predicate = "FloatPredicate", fast = "FastMath" }
+results = { result = "BoolLike" }
+traits = ["Pure", "SameTypeOperands"]
+
+[op.phi]
+class = "Phi"
+summary = """
+The value that belongs to the block that control came from
+br label %next
+next:
+%r = phi i32 [ %a, %0 ]
+ret void"""
+operands = { values = "Any*" }
+successors = { blocks = "any*" }
+attributes = { fast = "FastMath" }
+results = { result = "Any" }
+traits = ["Pure"]
+
+[op.select]
+class = "Select"
+summary = """
+One of two values
+%c = icmp eq i32 %a, 0
+%r = select i1 %c, i32 %a, i32 %b
+ret void"""
+operands = { condition = "BoolLike", if_true = "Any", if_false = "Any" }
+attributes = { fast = "FastMath" }
+results = { result = "Any" }
+traits = ["Pure"]
+
+[op.freeze]
+class = "Freeze"
+summary = """
+Some value, always the same, where there was undef or poison
+%r = freeze i32 %a
+ret void"""
+operands = { value = "Any" }
+results = { result = "Any" }
+traits = ["Pure", "SameOperandsAndResultType"]
+
+[op.call]
+class = "Call"
+summary = """
+Calls a function
+%r = call i32 %p(i32 %a)
+ret void"""
+operands = { args = "Any*", callee = "PointerLike" }
+attributes = { info = "CallInfo", tail = "TailKind", fast = "FastMath" }
+results = { result = "Any?" }
+effects = ["read", "write"]
+
+[op.va_arg]
+class = "VAArg"
+summary = """
+The next one of the arguments that the function's type doesn't name
+%r = va_arg ptr %p, i32
+ret void"""
+operands = { list = "Pointer" }
+results = { result = "Any" }
+effects = ["read list", "write list"]
+
+[op.alloca]
+class = "Alloca"
+summary = """
+Makes room on the stack, until the function returns
+%r = alloca i32, align 4
+ret void"""
+operands = { count = "IntLike" }
+attributes = { allocated_type = "Type", align = "Align", inalloca = "Flag?", swifterror = "Flag?" }
+results = { result = "Pointer" }
+effects = ["allocate result"]
+
+[op.load]
+class = "Load"
+summary = """
+Reads from memory
+%r = load i32, ptr %p, align 4
+ret void"""
+operands = { pointer = "Pointer" }
+attributes = { align = "Align", volatile = "Flag?", ordering = "Ordering", scope = "SyncScope" }
+results = { result = "Any" }
+effects = ["read pointer"]
+
+[op.store]
+class = "Store"
+summary = """
+Writes to memory
+store i32 %a, ptr %p, align 4
+ret void"""
+operands = { value = "Any", pointer = "Pointer" }
+attributes = { align = "Align", volatile = "Flag?", ordering = "Ordering", scope = "SyncScope" }
+effects = ["write pointer"]
+
+[op.fence]
+class = "Fence"
+summary = """
+Orders the memory accesses before it and after it
+fence acquire
+ret void"""
+attributes = { ordering = "Ordering", scope = "SyncScope" }
+effects = ["read", "write"]
+
+[op.cmpxchg]
+class = "CmpXchg"
+summary = """
+Writes a value if another one is there, in one step. Gives what was there, and whether it was written
+%r = cmpxchg ptr %p, i32 %a, i32 %b acq_rel monotonic, align 4
+ret void"""
+operands = { pointer = "Pointer", expected = "Any", new = "Any" }
+attributes = { align = "Align", volatile = "Flag?", weak = "Flag?", success = "Ordering", failure = "Ordering", scope = "SyncScope" }
+results = { result = "Any" }
+effects = ["read pointer", "write pointer"]
+
+[op.atomicrmw]
+class = "AtomicRmw"
+summary = """
+Reads a value, changes it and writes it back, in one step. Gives what was there
+%r = atomicrmw add ptr %p, i32 %a seq_cst, align 4
+ret void"""
+operands = { pointer = "Pointer", value = "Any" }
+attributes = { op = "RmwOp", align = "Align", volatile = "Flag?", elementwise = "Flag?", ordering = "Ordering", scope = "SyncScope" }
+results = { result = "Any" }
+effects = ["read pointer", "write pointer"]
+
+[op.getelementptr]
+class = "GetElementPtr"
+summary = """
+The address of a part of something. It doesn't touch memory
+%r = getelementptr inbounds i32, ptr %p, i32 %a
+ret void"""
+operands = { pointer = "PointerLike", indices = "IntLike*" }
+attributes = { source_type = "Type", flags = "GepFlags" }
+results = { result = "PointerLike" }
+traits = ["Pure"]
+
+[op.extractelement]
+class = "ExtractElement"
+summary = """
+One element of a vector
+%r = extractelement <4 x i32> %v, i32 %a
+ret void"""
+operands = { vector = "Vector", index = "IntLike" }
+results = { result = "Any" }
+traits = ["Pure"]
+
+[op.insertelement]
+class = "InsertElement"
+summary = """
+A vector with one element changed
+%r = insertelement <4 x i32> %v, i32 %a, i32 0
+ret void"""
+operands = { vector = "Vector", element = "Any", index = "IntLike" }
+results = { result = "Vector" }
+traits = ["Pure"]
+
+[op.shufflevector]
+class = "ShuffleVector"
+summary = """
+Elements of two vectors in a new order. -1 stands for poison
+%r = shufflevector <4 x i32> %v, <4 x i32> %v, <2 x i32> <i32 0, i32 5>
+ret void"""
+operands = { lhs = "Vector", rhs = "Vector" }
+attributes = { mask = "Indices" }
+results = { result = "Vector" }
+traits = ["Pure"]
+
+[op.extractvalue]
+class = "ExtractValue"
+summary = """
+One part of a struct or an array
+%s = insertvalue { i32, i32 } poison, i32 %a, 0
+%r = extractvalue { i32, i32 } %s, 0
+ret void"""
+operands = { aggregate = "Aggregate" }
+attributes = { indices = "Indices" }
+results = { result = "Any" }
+traits = ["Pure"]
+
+[op.insertvalue]
+class = "InsertValue"
+summary = """
+A struct or an array with one part changed
+%r = insertvalue { i32, i32 } poison, i32 %a, 0
+ret void"""
+operands = { aggregate = "Aggregate", value = "Any" }
+attributes = { indices = "Indices" }
+results = { result = "Aggregate" }
+traits = ["Pure"]
+
+[op.ret]
+class = "Ret"
+summary = """
+Ends the function, with a value or without
+ret void"""
+operands = { value = "Any?" }
+traits = ["Terminator", "ReturnLike"]
+
+[op.br]
+class = "Br"
+summary = """
+Goes on in another block
+br label %next
+next:
+ret void"""
+successors = { target = "any" }
+traits = ["Terminator"]
+
+[op.cond_br]
+class = "CondBr"
+summary = """
+Goes on in one of two blocks
+%c = icmp eq i32 %a, 0
+br i1 %c, label %one, label %two
+one:
+ret void
+two:
+ret void"""
+operands = { condition = "Bool" }
+successors = { if_true = "any", if_false = "any" }
+traits = ["Terminator"]
+
+[op.switch]
+class = "Switch"
+summary = """
+Goes on in the block for a value
+switch i32 %a, label %other [
+i32 7, label %seven
+]
+seven:
+ret void
+other:
+ret void"""
+operands = { value = "IntLike", cases = "IntLike*" }
+successors = { default = "any", targets = "any*" }
+traits = ["Terminator"]
+
+[op.indirectbr]
+class = "IndirectBr"
+summary = """
+Goes on in the block with an address
+indirectbr ptr %p, [ label %next ]
+next:
+ret void"""
+operands = { address = "Pointer" }
+successors = { targets = "any*" }
+traits = ["Terminator"]
+
+[op.invoke]
+class = "Invoke"
+summary = """
+Calls a function that may throw an exception, and goes on in one of two blocks
+%r = invoke i32 %p(i32 %a)
+to label %good unwind label %bad
+good:
+ret void
+bad:
+%e = landingpad { ptr, i32 }
+cleanup
+ret void"""
+operands = { args = "Any*", callee = "Pointer" }
+successors = { normal = "any", unwind = "any" }
+attributes = { info = "CallInfo" }
+results = { result = "Any?" }
+traits = ["Terminator"]
+effects = ["read", "write"]
+
+[op.callbr]
+class = "CallBr"
+summary = """
+Calls inline assembly that can jump to blocks
+callbr void asm \"jmp ${0:l}\", \"!i\"()
+to label %next [label %other]
+next:
+ret void
+other:
+ret void"""
+operands = { args = "Any*", callee = "Pointer" }
+successors = { fallthrough = "any", indirect = "any*" }
+attributes = { info = "CallInfo" }
+results = { result = "Any?" }
+traits = ["Terminator"]
+effects = ["read", "write"]
+
+[op.resume]
+class = "Resume"
+summary = """
+Goes on throwing an exception that a landing pad has caught
+%r = invoke i32 %p()
+to label %good unwind label %bad
+good:
+ret void
+bad:
+%e = landingpad { ptr, i32 }
+cleanup
+resume { ptr, i32 } %e"""
+operands = { value = "Any" }
+traits = ["Terminator"]
+
+[op.unreachable]
+class = "Unreachable"
+summary = """
+Control never gets here. If it does, that is undefined behaviour
+unreachable"""
+traits = ["Terminator"]
+
+[op.landingpad]
+class = "LandingPad"
+summary = """
+Where an exception arrives, with what is caught here
+%r = invoke i32 %p()
+to label %good unwind label %bad
+good:
+ret void
+bad:
+%e = landingpad { ptr, i32 }
+catch ptr null
+ret void"""
+operands = { clauses = "Clause*" }
+attributes = { cleanup = "Flag?" }
+results = { result = "Any" }
+traits = ["NoMemoryEffect"]
+
+[op.catchswitch]
+class = "CatchSwitch"
+summary = """
+The handlers that an exception is offered to, for Windows
+invoke void %p()
+to label %good unwind label %bad
+good:
+ret void
+bad:
+%s = catchswitch within none [label %handler] unwind to caller
+handler:
+%c = catchpad within %s []
+unreachable"""
+operands = { parent = "Token" }
+successors = { handlers = "any*", unwind = "any*" }
+attributes = { unwinds = "Flag?" }
+results = { result = "Token" }
+traits = ["Terminator"]
+
+[op.catchpad]
+class = "CatchPad"
+summary = """
+Begins a handler of a `catchswitch`
+invoke void %p()
+to label %good unwind label %bad
+good:
+ret void
+bad:
+%s = catchswitch within none [label %handler] unwind to caller
+handler:
+%c = catchpad within %s []
+unreachable"""
+operands = { parent = "Token", args = "Any*" }
+results = { result = "Token" }
+traits = ["NoMemoryEffect"]
+
+[op.cleanuppad]
+class = "CleanupPad"
+summary = """
+Begins code that cleans up while an exception passes, for Windows
+invoke void %p()
+to label %good unwind label %bad
+good:
+ret void
+bad:
+%c = cleanuppad within none []
+cleanupret from %c unwind to caller"""
+operands = { parent = "Token", args = "Any*" }
+results = { result = "Token" }
+traits = ["NoMemoryEffect"]
+
+[op.catchret]
+class = "CatchRet"
+summary = """
+Ends a handler, and goes on in a block
+invoke void %p()
+to label %good unwind label %bad
+good:
+ret void
+bad:
+%s = catchswitch within none [label %handler] unwind to caller
+handler:
+%c = catchpad within %s []
+catchret from %c to label %good"""
+operands = { pad = "Token" }
+successors = { target = "any" }
+traits = ["Terminator"]
+
+[op.cleanupret]
+class = "CleanupRet"
+summary = """
+Ends code that cleans up, and lets the exception go on
+invoke void %p()
+to label %good unwind label %bad
+good:
+ret void
+bad:
+%c = cleanuppad within none []
+cleanupret from %c unwind to caller"""
+operands = { pad = "Token" }
+successors = { unwind = "any*" }
+traits = ["Terminator"]

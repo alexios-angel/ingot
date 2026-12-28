@@ -12,6 +12,9 @@ repos:
     hooks:
       - id: kernel-commit-msg
       - id: kernel-code-style
+        # What ingot-tables writes is a table, even where Rust wants a function for it. A test
+        # compares this list with the files that say so in their first line.
+        exclude: ^crates/ingot-core/src/(attr_kinds|data|inst|known|named_numbers)\.rs$
   - repo: https://github.com/alexios-angel/ai-coauthor-hook
     rev: v1.0.0
     hooks:

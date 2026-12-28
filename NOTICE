@@ -10,3 +10,10 @@ Files that come from Ferrule, commit a96bf15 (https://github.com/alexios-angel/f
 under the same licence. They were changed to fit Ingot:
 
   tests/score.py, tests/repository.py, tests/python/examples.py
+
+Files that come from Forklift, commit d80b335, which is under the same licence. They were changed to
+fit Ingot. Forklift itself is in the folder forklift/, unchanged:
+
+  crates/ingot-tables/src/records.rs       from crates/forklift-declare/src/records.rs
+  crates/ingot-tables/src/instructions.rs  from crates/forklift-declare/src/generate.rs
+  crates/ingot-tables/src/views.rs         from crates/forklift-declare/src/generate.rs
