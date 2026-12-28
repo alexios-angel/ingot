@@ -1,0 +1,3 @@
+# The Python crate is only ever loaded by Python, so it isn't linked to one.
+[env]
+PYO3_BUILD_EXTENSION_MODULE = "1"

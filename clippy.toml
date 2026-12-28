@@ -1,0 +1,5 @@
+# The limits of the Linux kernel's coding style, which a git hook checks in Python too: a function
+# has at most 48 lines and three levels of indentation. Clippy starts to count the levels at the
+# `impl` block, and takes `if a { b } else { c }` on one line for one more.
+too-many-lines-threshold = 48
+excessive-nesting-threshold = 5
